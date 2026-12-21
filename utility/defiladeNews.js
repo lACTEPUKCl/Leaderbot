@@ -1,3 +1,4 @@
+import {translateViaWorker} from './defiladeWorker.js';
 import { createHash } from 'node:crypto';
 
 export const CHANNEL_ID = '1584502602182164633';
@@ -147,7 +148,8 @@ export async function deliverNews(coll, channel, articles, translator, logger=co
 }
 
 export function createDefiladeNotifier(client, uri, guildId, { apiKey, model='gpt-6.2-sol' }={}) {
-  if(!apiKey)throw new Error('Missing OPENAI_API_KEY');
+  const remote=process.env.DEFILADE_WORKER==='ssh';
+  if(!remote&&!apiKey)throw new Error('Missing OPENAI_API_KEY');
   let ready;
   return async () => {
     ready ||= import('mongodb').then(async ({MongoClient}) => {
@@ -158,6 +160,6 @@ export function createDefiladeNotifier(client, uri, guildId, { apiKey, model='gp
     const coll=await ready;
     const c=await client.channels.fetch(CHANNEL_ID);
     if(!c?.isTextBased()||c.guildId!==guildId||c.id!==CHANNEL_ID||typeof c.send!=='function')throw new Error('Unexpected Defilade destination');
-    await deliverNews(coll,c,parseNews(await getJson(FEED_URL)),a=>translateNews(a,apiKey,model));
+    await deliverNews(coll,c,parseNews(await getJson(FEED_URL)),a=>translateNews(a,apiKey,model,remote?translateViaWorker:undefined));
   };
 }

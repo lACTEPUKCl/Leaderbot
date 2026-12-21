@@ -104,7 +104,7 @@ client.once("ready", safeBotEvent("ready", async () => {
   startBackgroundTask("seedingMonitor", () => startSeedingMonitor(guildId), { stopAfterSuccess: true });
   const db = process.env.DATABASE_URL;
   if (process.env.DEFILADE_NEWS_ENABLED === '1') {
-    if (process.env.OPENAI_API_KEY) {
+    if (process.env.DEFILADE_WORKER === 'ssh' || process.env.OPENAI_API_KEY) {
       startBackgroundTask('defiladeNews', createDefiladeNotifier(client, db, discordServerId, {
         apiKey: process.env.OPENAI_API_KEY, model: process.env.DEFILADE_OPENAI_MODEL || 'gpt-6.2-sol',
       }), { intervalMs: 300000 });
