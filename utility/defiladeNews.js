@@ -27,6 +27,18 @@ export function parseNews(payload) {
   }).filter(n => n.title && n.body).sort((a,b)=>a.date-b.date||a.id.localeCompare(b.id));
 }
 
+const EVENTS_URL='https://store.steampowered.com/events/ajaxgetadjacentpartnerevents/?appid=5246700&count_before=0&count_after=50&lang_list=0';
+
+// News feed IDs are deduplication keys. Store pages use separate event IDs.
+export function withStoreLinks(articles,events) {
+  return articles.map(a=>{
+    const matches=events.filter(e=>e.appid===5246700 && e.event_name===a.title &&
+      e.announcement_body?.posttime===a.date && typeof e.gid==='string' && /^\d+$/.test(e.gid));
+    if(matches.length!==1) throw new Error('Missing or ambiguous Steam event '+a.id);
+    return {...a,url:'https://store.steampowered.com/news/app/5246700/view/'+matches[0].gid};
+  });
+}
+
 async function getJson(url, opts={}, timeout=20000) {
   const response = await fetch(url,{...opts,signal:AbortSignal.timeout(timeout)});
   if (!response.ok) {const error=new Error('HTTP '+response.status); error.code='HTTP_'+response.status;
@@ -74,11 +86,11 @@ export function makeMessages(article,translated) {
   let body=translated.body.replace(/@(everyone|here)/g,'@\u200b$1');
   const sourceLinks=[...new Set(article.body.match(/https:\/\/[^\s<>()\]]+/g)||[])].filter(l=>!body.includes(l));
   if(sourceLinks.length)body+='\n\n**Ссылки из оригинала**\n'+sourceLinks.join('\n');
-  const parts=splitText(body);
+  const parts=splitText(body,3700);
   const title=splitText(translated.title,220)[0];
   return parts.map((description,i)=>({
-    embeds:[{title:title+(parts.length>1?` (${i+1}/${parts.length})`:''),description,url:article.url,color:0x557e53,
-      footer:{text:`Defilade • Steam • ${article.id} • ${i+1}/${parts.length}`},
+    embeds:[{title:title+(parts.length>1?` (${i+1}/${parts.length})`:''),description:description+'\n\n[Defilade](https://discord.gg/ZnqM9fcaAp)',url:article.url,color:0x557e53,
+      footer:{text:'Steam \u2022 '+new Date(article.date*1000).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})+(parts.length>1?' '+(i+1)+'/'+parts.length:'')},
       ...(i===0&&article.images.length?{image:{url:article.images[0]}}:{})}],
     allowedMentions:{parse:[]},
     nonce:BigInt('0x'+createHash('sha256').update(`defilade:${article.id}:${i}`).digest('hex').slice(0,16)).toString(),
@@ -160,6 +172,6 @@ export function createDefiladeNotifier(client, uri, guildId, { apiKey, model='gp
     const coll=await ready;
     const c=await client.channels.fetch(CHANNEL_ID);
     if(!c?.isTextBased()||c.guildId!==guildId||c.id!==CHANNEL_ID||typeof c.send!=='function')throw new Error('Unexpected Defilade destination');
-    await deliverNews(coll,c,parseNews(await getJson(FEED_URL)),a=>translateNews(a,apiKey,model,remote?translateViaWorker:undefined));
+    await deliverNews(coll,c,withStoreLinks(parseNews(await getJson(FEED_URL)),(await getJson(EVENTS_URL)).events),a=>translateNews(a,apiKey,model,remote?translateViaWorker:undefined));
   };
 }

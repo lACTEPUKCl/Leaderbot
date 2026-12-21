@@ -62,3 +62,13 @@ test('bounded retries, permanent authorization and quota failures',async()=>{
   assert.equal(calls,count);assert.equal(db.rows.get('article:123').status,'translation_failed');
  }
 });
+test('store event IDs differ from feed IDs and developer link is clickable',async()=>{
+ const {withStoreLinks}=await import('../utility/defiladeNews.js');
+ const event={appid:5246700,event_name:article.title,announcement_body:{posttime:article.date},gid:'987654321987654321'};
+ const [a]=withStoreLinks([article],[event]);
+ assert.equal(a.id,article.id);
+ assert.equal(a.url,'https://store.steampowered.com/news/app/5246700/view/'+event.gid);
+ assert.throws(()=>withStoreLinks([article],[event,event]));
+ assert.throws(()=>withStoreLinks([article],[{...event,appid:1}]));
+ assert.ok(makeMessages(a,a)[0].embeds[0].description.endsWith('[Defilade](https://discord.gg/ZnqM9fcaAp)'));
+});
