@@ -1,4 +1,5 @@
 import { startBackgroundTask } from "./utility/backgroundTask.js";
+import { createDefiladeNotifier } from "./utility/defiladeNews.js";
 import { createStarsDonationNotifier } from './utility/starsDonationNotifications.js';
 import {
   Client,
@@ -102,6 +103,13 @@ client.once("ready", safeBotEvent("ready", async () => {
   const guildId = client.guilds.cache.get(discordServerId);
   startBackgroundTask("seedingMonitor", () => startSeedingMonitor(guildId), { stopAfterSuccess: true });
   const db = process.env.DATABASE_URL;
+  if (process.env.DEFILADE_NEWS_ENABLED === '1') {
+    if (process.env.DEFILADE_WORKER === 'ssh' || process.env.OPENAI_API_KEY) {
+      startBackgroundTask('defiladeNews', createDefiladeNotifier(client, db, discordServerId, {
+        apiKey: process.env.OPENAI_API_KEY, model: process.env.DEFILADE_OPENAI_MODEL || 'gpt-6.2-sol',
+      }), { intervalMs: 300000 });
+    } else console.error('[Defilade] disabled: OPENAI_API_KEY not configured');
+  }
   startBackgroundTask('donatePayReview', createRecipientMonitor(client, db, options), { intervalMs: 30000 });
   startBackgroundTask('starsDonations', createStarsDonationNotifier(client, db, options.vipLogChannelId), { intervalMs: 60000 });
   const steamApi = process.env.STEAM_API;
@@ -157,3 +165,4 @@ client.once("ready", safeBotEvent("ready", async () => {
 }));
 
 await retryConnection(() => client.login(process.env.CLIENT_TOKEN), { attempts: Infinity, delay: () => new Promise(resolve => setTimeout(resolve, 5000)) });
+
