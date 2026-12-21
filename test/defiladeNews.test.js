@@ -37,3 +37,28 @@ test('unknown delivery never silently repeated',async()=>{
  await deliverNews(db,channel,[article],trans);await deliverNews(db,channel,[article],trans);
  assert.equal(sent,1);assert.equal(db.rows.get('article:123').status,'sending');
 });
+
+test('transient errors retry after backoff once per claim and respect daily budget',async()=>{
+ const db=memory(), id='article:123';let calls=0,sent=0;
+ const run=()=>deliverNews(db,{send:async()=>({id:String(++sent)})},[article],async()=>{
+   if(++calls===1)throw Object.assign(new Error(),{code:'HTTP_429'});
+   return {title:'Патч',body:'Исправления'};
+ });
+ await deliverNews(db,null,[{...article,date:1}],null);
+ await run();await run();assert.equal(calls,1);
+ const budget=[...db.rows.values()].find(r=>r._id.startsWith('calls:'));
+ db.rows.get(id).nextAttempt=0;budget.count=8;await run();assert.equal(calls,1);
+ budget.count=1;await Promise.all([run(),run()]);await run();
+ assert.equal(calls,2);assert.equal(sent,1);
+});
+test('bounded retries, permanent authorization and quota failures',async()=>{
+ for(const [code,count] of [['HTTP_503',3],['HTTP_401',1],['QUOTA',1]]){
+  const db=memory();let calls=0;
+  await deliverNews(db,null,[{...article,date:1}],null);
+  for(let i=0;i<5;i++){
+   await deliverNews(db,null,[article],async()=>{calls++;throw Object.assign(new Error(),{code})});
+   db.rows.get('article:123').nextAttempt=0;
+  }
+  assert.equal(calls,count);assert.equal(db.rows.get('article:123').status,'translation_failed');
+ }
+});
